@@ -675,11 +675,23 @@ a{color:var(--accent2)}
      (z 6000) stays reachable above the window. */
   .win{left:0 !important; top:0 !important; width:100% !important; max-width:100%; height:calc(100% - 46px) !important; border-radius:14px 18px 12px 18px}
   .win-bar{cursor:default}
+  /* A window body never scrolls sideways on a phone: it keeps its
+     vertical scroll only, and the key/value rows inside it are
+     allowed to shrink and wrap instead of forcing the body wider
+     than the window (386px of row in a 348px window, pre-existing). */
+  .win-body{overflow-x:hidden}
+  .win-body .kv .k,.win-body .kv .v{min-width:0}
+  .win-body .kv .v{overflow-wrap:break-word}
   .desk-task-status .moonwrap{display:none}
   .desk-task{gap:6px; padding:6px 8px}
   .desk-task-status{gap:6px}
   .desk-task-status .chip{padding:4px 8px; font-size:10px}
   .desk-task-status .reset-sep{display:none}
+  /* The status row still cannot fit clock + key + theme + window
+     buttons on a phone: the key readout leaves the taskbar too, so
+     the window buttons keep a usable strip instead of collapsing
+     to a sliver that scrolls sideways. */
+  #deskTaskKey{display:none}
   /* Phone fallback: the status row cannot fit clock + key + theme +
      reset without clipping, so the reset leaves the taskbar flow
      and sits as a small text button at the surface's bottom-right
