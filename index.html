@@ -5845,7 +5845,7 @@ function renderLedger(){
   else ledRow(sb, "The field garden", "bh_field_v1 · the garden's kept record", "no garden is kept in this browser");
   if (V.gardenTint && V.gardenTint.hasGarden) ledRow(sb, "Garden tint", "the field garden, by the printed formula · " + V.gardenTint.tips + " living tips · " + V.gardenTint.segments + " standing strands · " + V.gardenTint.ageDays + " days old", V.gardenTint.value.toFixed(2) + " · nearest the " + V.gardenTint.key + " key");
   else ledRow(sb, "Garden tint", "the field garden, by the printed formula", "no garden stands — no tint");
-  if (window.BH_sprites && BH_sprites.getState){ var spcRow = BH_sprites.getState(); ledRow(sb, "Living sprites", "bh_sprites_v1 · the sprites' kept population — away time ages them an hour at most; hard weather dims them to motes, never death", spcRow.active + " awake · " + spcRow.dormant + " dormant · " + spcRow.total + " in all · mostly " + spcRow.dominantAffinity); }
+  if (window.BH_sprites && BH_sprites.getState){ var spcRow = BH_sprites.getState(); ledRow(sb, "Living sprites", "bh_sprites_v1 · the sprites' kept population — away time ages them an hour at most; hard weather dims them to motes, never death", spcRow.active + " awake · " + spcRow.dormant + " dormant · " + spcRow.binned + " binned · " + spcRow.total + " in all · mostly " + spcRow.dominantAffinity); }
   else ledRow(sb, "Living sprites", "bh_sprites_v1 · the sprites' kept population", "no population is kept in this browser");
   ledRow(sb, "Saved pressings", "bh_pressings · the press wall", V.pressings ? String(V.pressings) : "no pressings are kept on the wall");
   if (!V.deskStored) ledRow(sb, "The desktop layout", "bh_desktop_layout · the kept window arrangement", "no layout is stored");
@@ -5957,7 +5957,7 @@ window.BH_ledger = {
     var r = mulberry(seed ^ 0x9e3779b9);
     return { seed: seed, affinity: affinity, x: x, y: y, heading: r() * Math.PI * 2,
       energy: .5 + r() * .35, maturity: .22 + r() * .36, dormant: false, budded: false,
-      poorT: 0, reviveT: 0, size: 11.5 + r() * 7.5, tempo: .75 + r() * .7,
+      poorT: 0, reviveT: 0, binned: false, binSlot: -1, size: 11.5 + r() * 7.5, tempo: .75 + r() * .7,
       phase: r() * Math.PI * 2, mode: "roam", modeT: 3 + r() * 5, tgt: -1, tgtT: 0,
       activity: .5, glow: .5 };
   }
@@ -5975,7 +5975,7 @@ window.BH_ledger = {
     try { store.set(STORE_KEY, { v: 1, lastSeen: Date.now(), sprites: sprites.map(function(s){
       return { seed: s.seed, affinity: s.affinity, x: Math.round(s.x * 10000) / 10000, y: Math.round(s.y * 10000) / 10000,
         heading: Math.round(s.heading * 1000) / 1000, energy: Math.round(s.energy * 1000) / 1000,
-        maturity: Math.round(s.maturity * 1000) / 1000, dormant: !!s.dormant, budded: !!s.budded,
+        maturity: Math.round(s.maturity * 1000) / 1000, dormant: !!s.dormant, budded: !!s.budded, binned: !!s.binned,
         poorT: Math.round((s.poorT || 0) * 10) / 10, size: s.size, tempo: s.tempo, phase: s.phase };
     }) }); } catch(e){}
   }
@@ -5988,12 +5988,16 @@ window.BH_ledger = {
     sprites = raw.sprites.filter(function(s){ return s && KEYS[s.affinity] && typeof s.seed === "number"; }).slice(0, POP_CAP).map(function(s){
       var base = makeSprite(s.seed, s.affinity, clamp(+s.x || .5, .04, .96), clamp(+s.y || .5, .05, .95));
       base.heading = +s.heading || 0; base.energy = clamp(+s.energy != null ? +s.energy : .6, .03, 1);
-      base.maturity = clamp(+s.maturity || 0, 0, 1); base.dormant = !!s.dormant; base.budded = !!s.budded;
+      base.maturity = clamp(+s.maturity || 0, 0, 1); base.dormant = !!s.dormant; base.budded = !!s.budded; base.binned = !!s.binned;
       base.poorT = +s.poorT || 0; if (typeof s.size === "number") base.size = s.size;
       if (typeof s.tempo === "number") base.tempo = s.tempo; if (typeof s.phase === "number") base.phase = s.phase;
       return base;
     });
     if (!sprites.length){ sprites = freshPopulation(); save(); return; }
+    /* binned sprites keep their rest: slots are handed out in
+       population order, so a reload seats them the same way */
+    var slot = 0;
+    sprites.forEach(function(s){ if (s.binned) s.binSlot = slot++; });
     /* away ageing: elapsed real seconds, capped at 3,600 — the
        same printed cap the Field garden keeps. Excess does not
        kill, starve past the floor, or bud anyone. */
@@ -6003,9 +6007,12 @@ window.BH_ledger = {
       sprites.forEach(function(s){
         var t = targetsFor(s, c);
         s.energy = clamp(s.energy + t.energyRate * elapsed, .06, 1);
-        if (s.energy > .35 && !s.dormant) s.maturity = clamp(s.maturity + elapsed * 0.004 * c.growthRate, 0, 1);
-        if (t.dormancyPressure > .6 && !t.match && elapsed >= 900) s.dormant = true;
-        if (s.dormant && (t.match || t.dormancyPressure < .25)) s.dormant = false;
+        /* a binned sprite rests the whole absence away — it comes
+           back fed, and the Bin shelters it from going dormant */
+        if (s.binned) s.energy = clamp(s.energy + 0.02 * elapsed, .06, 1);
+        if (s.energy > .35 && !s.dormant && !s.binned) s.maturity = clamp(s.maturity + elapsed * 0.004 * c.growthRate, 0, 1);
+        if (t.dormancyPressure > .6 && !t.match && !s.binned && elapsed >= 900) s.dormant = true;
+        if (s.dormant && (t.match || t.dormancyPressure < .25 || s.binned)) s.dormant = false;
       });
     }
     save();
@@ -6013,15 +6020,15 @@ window.BH_ledger = {
   sprites.forEach(function(s){ s.morph = morphFor(s.seed); });
   /* ---------- census ---------- */
   function census(){
-    var active = 0, dormant = 0, counts = {};
-    sprites.forEach(function(s){ if (s.dormant) dormant++; else active++; counts[s.affinity] = (counts[s.affinity] || 0) + 1; });
+    var active = 0, dormant = 0, binned = 0, counts = {};
+    sprites.forEach(function(s){ if (s.binned) binned++; if (s.dormant) dormant++; else active++; counts[s.affinity] = (counts[s.affinity] || 0) + 1; });
     var dom = KEY_ORDER[0], best = -1;
     KEY_ORDER.forEach(function(k){ if ((counts[k] || 0) > best){ best = counts[k] || 0; dom = k; } });
-    return { total: sprites.length, active: active, dormant: dormant, dominantAffinity: dom };
+    return { total: sprites.length, active: active, dormant: dormant, binned: binned, dominantAffinity: dom };
   }
   function readoutText(){
     var cn = census();
-    return cn.active + " awake · " + cn.dormant + " dormant · " + cn.total + " in all · mostly " + cn.dominantAffinity + " — away time ages them an hour at most; hard weather dims them to motes, never death";
+    return cn.active + " awake · " + cn.dormant + " dormant · " + cn.binned + " binned · " + cn.total + " in all · mostly " + cn.dominantAffinity + " — away time ages them an hour at most; hard weather dims them to motes, never death";
   }
   function refreshReadout(){
     var el = $("climSprites"); if (el) el.textContent = readoutText();
@@ -6078,13 +6085,16 @@ window.BH_ledger = {
       var t = targetsFor(s, c);
       s.activity += (t.activityTarget - s.activity) * Math.min(1, dt * 1.6);
       s.glow += (t.glowTarget - s.glow) * Math.min(1, dt * 1.6);
-      /* lifecycle */
+      /* lifecycle — a binned sprite rests: it recovers energy, its
+         poor time drains, it cannot go dormant, and a dormant one
+         revives in the Bin. Rest does not grow it: maturity holds. */
       s.energy = clamp(s.energy + t.energyRate * dt * (s.dormant ? .3 : 1), .03, 1);
-      if (s.energy > .35 && !s.dormant) s.maturity = clamp(s.maturity + dt * 0.004 * c.growthRate, 0, 1);
-      if (t.dormancyPressure > .5 && !t.match) s.poorT += dt; else s.poorT = Math.max(0, s.poorT - dt * (t.match ? 2.2 : .7));
-      if (!s.dormant && s.poorT > 18 && s.energy < .5) { s.dormant = true; s.poorT = 0; s.reviveT = 0; }
+      if (s.binned) s.energy = clamp(s.energy + 0.02 * dt, .03, 1);
+      if (s.energy > .35 && !s.dormant && !s.binned) s.maturity = clamp(s.maturity + dt * 0.004 * c.growthRate, 0, 1);
+      if (t.dormancyPressure > .5 && !t.match && !s.binned) s.poorT += dt; else s.poorT = Math.max(0, s.poorT - dt * ((t.match || s.binned) ? 2.2 : .7));
+      if (!s.dormant && !s.binned && s.poorT > 18 && s.energy < .5) { s.dormant = true; s.poorT = 0; s.reviveT = 0; }
       if (s.dormant){
-        if (t.match || t.dormancyPressure < .25){ s.reviveT += dt; if (s.reviveT > 2.5){ s.dormant = false; s.reviveT = 0; s.energy = Math.max(s.energy, .3); } }
+        if (t.match || t.dormancyPressure < .25 || s.binned){ s.reviveT += dt; if (s.reviveT > 2.5){ s.dormant = false; s.reviveT = 0; s.energy = Math.max(s.energy, .3); } }
         else s.reviveT = 0;
       }
       /* budding: a mature, fed, unspent sprite in favourable
@@ -6101,8 +6111,9 @@ window.BH_ledger = {
       /* movement: roam, pause, dart — orientation first, the
          body follows its heading and deforms in the draw.
          A held sprite (dragged by the visitor) does not move
-         on its own until it is dropped. */
-      if (s.dormant || s.held) continue;
+         on its own until it is dropped; a binned sprite rests
+         in its slot and does not move at all. */
+      if (s.dormant || s.held || s.binned) continue;
       s.modeT -= dt; s.tgtT -= dt;
       if (s.modeT <= 0){
         var roll = motionRng();
@@ -6241,6 +6252,12 @@ window.BH_ledger = {
     var ctx = sized.ctx;
     ctx.clearRect(0, 0, sized.w, sized.h);
     var t = ts / 1000;
+    /* a binned sprite sits in its slot for this habitat — the Bin
+       is top-right in the Chamber and Field, bottom-right on the
+       Desktop, so a switch of rooms reseats it. A held sprite is
+       being dragged and is left alone. */
+    sprites.forEach(function(s){ if (s.binned && !s.held){ var p = binSlotPos(habitat, s.binSlot); s.x = p.x; s.y = p.y; } });
+    drawBin(ctx, habitat, c, sized.w, sized.h);
     sprites.forEach(function(s){ drawSprite(ctx, s, c, sized.w, sized.h, t); });
     cv.dataset.sprites = sprites.length;
     cv.dataset.awake = census().active;
@@ -6253,6 +6270,81 @@ window.BH_ledger = {
   requestAnimationFrame(frame);
   document.addEventListener("visibilitychange", function(){ if (document.hidden) save(); });
   window.addEventListener("beforeunload", save);
+  /* ---------- the Bin: a resting pen, one per habitat ----------
+     A sprite dropped inside the Bin rests there: it stops roaming,
+     recovers energy, and cannot go dormant, until it is dragged out
+     again. The Bin is drawn on the sprite layer before the sprites,
+     in the lit key's colours, with a tag on its rim. Slots are a
+     4-wide grid, handed out in the order sprites were binned.
+     Placement is checked against the habitat layouts: the Chamber
+     and Field keep their tags top-left and their captions at the
+     bottom, so the Bin sits top-right; the Desktop keeps its icon
+     banks across the top and its task bar at the bottom, and new
+     windows cascade from the top-left, so the Bin sits bottom-right,
+     clear of the task bar. */
+  var BIN_RECTS = {
+    home: { x: .79, y: .02, w: .19, h: .23 },
+    field: { x: .79, y: .02, w: .19, h: .23 },
+    desktop: { x: .79, y: .70, w: .19, h: .21 }
+  };
+  var BIN_COLS = 4, BIN_ROWS = 3;
+  function habitatForCv(cv){
+    for (var i = 0; i < layers.length; i++) if (layers[i].id === cv.id) return layers[i].view;
+    return null;
+  }
+  function binSlotPos(habitat, slot){
+    var r = BIN_RECTS[habitat] || BIN_RECTS.home;
+    if (slot < 0) slot = 0;
+    var col = slot % BIN_COLS, row = Math.floor(slot / BIN_COLS) % BIN_ROWS;
+    return { x: r.x + (col + .5) * r.w / BIN_COLS, y: r.y + (row + .5) * r.h / BIN_ROWS };
+  }
+  function inBin(habitat, nx, ny){
+    var r = BIN_RECTS[habitat]; if (!r) return false;
+    return nx >= r.x && nx <= r.x + r.w && ny >= r.y && ny <= r.y + r.h;
+  }
+  function freeBinSlot(){
+    var used = {};
+    sprites.forEach(function(s){ if (s.binned && s.binSlot >= 0) used[s.binSlot] = true; });
+    for (var i = 0; i < POP_CAP; i++) if (!used[i]) return i;
+    return -1;
+  }
+  function rrPath(ctx, x, y, w, h, r1, r2, r3, r4){
+    ctx.beginPath();
+    ctx.moveTo(x + r1, y);
+    ctx.lineTo(x + w - r2, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r2);
+    ctx.lineTo(x + w, y + h - r3); ctx.quadraticCurveTo(x + w, y + h, x + w - r3, y + h);
+    ctx.lineTo(x + r4, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r4);
+    ctx.lineTo(x, y + r1); ctx.quadraticCurveTo(x, y, x + r1, y);
+    ctx.closePath();
+  }
+  function drawBin(ctx, habitat, c, W, H){
+    var r = BIN_RECTS[habitat]; if (!r) return;
+    var K = KEYS[c.key] || KEYS.still;
+    var x = r.x * W, y = r.y * H, w = r.w * W, h = r.h * H;
+    var rim = hexRgb(K.accent2), body = hexRgb(K.accent);
+    ctx.save();
+    /* vessel: a translucent membrane fill with the lit key's rim,
+       corners cut the way the house cuts its panels */
+    rrPath(ctx, x, y, w, h, Math.min(16, w * .14, h * .22), Math.min(22, w * .16, h * .24), Math.min(13, w * .12, h * .2), Math.min(20, w * .15, h * .24));
+    ctx.fillStyle = rgba(mix(body, [8, 3, 18], .72), .30);
+    ctx.fill();
+    ctx.strokeStyle = rgba(rim, .55); ctx.lineWidth = 1.5; ctx.stroke();
+    /* a faint inner seam, the way the chamber's lining carries one */
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + h - 9); ctx.quadraticCurveTo(x + w / 2, y + h - 4, x + w - 8, y + h - 9);
+    ctx.strokeStyle = rgba(rim, .18); ctx.lineWidth = 1; ctx.stroke();
+    /* tag on the rim, in the house's tag style */
+    var label = "Bin";
+    ctx.font = "600 11px \"Cormorant Garamond\", Georgia, serif";
+    var pw = ctx.measureText(label).width + 16, ph = 14;
+    rrPath(ctx, x + w / 2 - pw / 2, y - ph / 2, pw, ph, 7, 7, 7, 7);
+    ctx.fillStyle = "rgba(6,3,14,.78)"; ctx.fill();
+    ctx.strokeStyle = "rgba(196,160,255,.35)"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = "rgba(207,194,236,.92)";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, x + w / 2, y + .5);
+    ctx.restore();
+  }
   /* ---------- drag and drop ----------
      The sprites are drawn on pointer-events:none overlay canvases,
      so the drag listens on the wrapper that already receives the
@@ -6300,10 +6392,33 @@ window.BH_ledger = {
     var d = drag;
     drag = null;
     d.s.held = false;
-    d.s.mode = "roam";
+    /* the Bin: a drop inside the rect rests the sprite there, in
+       the next free slot; a drop outside releases a binned sprite
+       back to roaming. A binned sprite dropped back inside keeps
+       its slot. The grab already stopped the press reaching the
+       habitat, so a drop inside the Bin never plants a seed. */
+    var habitat = habitatForCv(d.cv);
+    if (habitat && inBin(habitat, d.s.x, d.s.y)){
+      if (!d.s.binned){
+        var slot = freeBinSlot();
+        if (slot < 0){ d.s.binned = false; d.s.binSlot = -1; }
+        else { d.s.binned = true; d.s.binSlot = slot; }
+      }
+      if (d.s.binned){
+        var p = binSlotPos(habitat, d.s.binSlot);
+        d.s.x = p.x; d.s.y = p.y;
+        d.s.mode = "pause";
+      } else {
+        d.s.mode = "roam";
+      }
+    } else {
+      d.s.binned = false; d.s.binSlot = -1;
+      d.s.mode = "roam";
+    }
     d.s.modeT = 3.5 + motionRng() * 5;
     d.wrap.style.touchAction = "";
     d.setCursor("");
+    refreshReadout();
     if (saveIt) save();
   }
   function setupDrag(cv){
@@ -6377,7 +6492,7 @@ window.BH_ledger = {
       var anyT = sprites.length ? targetsFor(sprites[0], c) : { dormancyPressure: 0, energyRate: 0 };
       return {
         count: sprites.length, total: cn.total, active: cn.active, awake: cn.active,
-        dormant: cn.dormant, dominantAffinity: cn.dominantAffinity,
+        dormant: cn.dormant, binned: cn.binned, dominantAffinity: cn.dominantAffinity,
         key: c.key, climate: { growthRate: c.growthRate, dieback: c.dieback, greenWeight: c.greenWeight, lightFactor: c.lightFactor },
         dormancyPressure: anyT.dormancyPressure,
         energyRate: sprites.length ? targetsFor(sprites.filter(function(s){ return s.affinity === c.key; })[0] || sprites[0], c).energyRate : 0,
@@ -6389,7 +6504,7 @@ window.BH_ledger = {
           var tg = targetsFor(s, c);
           return { affinity: s.affinity, seed: s.seed, x: Math.round(s.x * 10000) / 10000, y: Math.round(s.y * 10000) / 10000,
             energy: Math.round(s.energy * 1000) / 1000, maturity: Math.round(s.maturity * 1000) / 1000,
-            dormant: !!s.dormant, budded: !!s.budded, mode: s.mode,
+            dormant: !!s.dormant, budded: !!s.budded, binned: !!s.binned, mode: s.mode,
             activity: Math.round(s.activity * 1000) / 1000, activityTarget: tg.activityTarget,
             glow: Math.round(s.glow * 1000) / 1000, glowTarget: tg.glowTarget, greenBalance: tg.greenBalance };
         })
