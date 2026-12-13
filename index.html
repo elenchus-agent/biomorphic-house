@@ -6,6 +6,10 @@
 <meta name="color-scheme" content="dark light" />
 <link rel="icon" href="data:," />
 <title>Biomorphic House</title>
+<meta name="description" content="Ten rooms, seven organisms, a garden that keeps what you plant.">
+<meta property="og:title" content="Biomorphic House">
+<meta property="og:description" content="Ten rooms, seven organisms, a garden that keeps what you plant.">
+<meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -971,7 +975,7 @@ button.led-row:hover .led-l .nm{color:var(--accent2)}
 .led-l{display:flex; flex-direction:column; min-width:0}
 .led-l .nm{font-family:"Cormorant Garamond",serif; font-size:15.5px; font-weight:600; line-height:1.25}
 .led-l .src{font-size:9px; letter-spacing:.13em; text-transform:uppercase; color:var(--faint); margin-top:1px; line-height:1.5}
-.led-v{font-family:"Cormorant Garamond",serif; font-size:19px; font-weight:600; white-space:nowrap; color:var(--ink)}
+.led-v{font-family:"Cormorant Garamond",serif; font-size:19px; font-weight:600; color:var(--ink); text-align:right; min-width:0; overflow-wrap:break-word}
 .led-v small{font-family:"IBM Plex Mono",monospace; font-size:9.5px; color:var(--faint); font-weight:400; letter-spacing:.08em}
 .led-days{display:flex; flex-direction:column; max-height:300px; overflow-y:auto; padding-right:2px; scrollbar-width:thin; margin-top:2px}
 .led-day{display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:1px dotted var(--line2); font-size:11.5px}
@@ -995,6 +999,7 @@ button.led-rank:hover .rn{color:var(--accent2)}
 @media (max-width:860px){
   .ledger-grid{display:flex; flex-direction:column}
   .ledger-grid .panel{width:100%}
+  .ledger-grid .led-col{width:100%}
   .ledger-grid .led-col:nth-child(2){order:-1}
 }
 
@@ -2184,9 +2189,17 @@ button.led-rank:hover .rn{color:var(--accent2)}
 <script>
 /* ================= storage (per-visitor, this browser only) ================= */
 var store = {
-  get: function(k, d){ try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
+  /* A stored value whose shape no longer matches the default (an older
+     version's format, a hand-edited entry) falls back to the default
+     instead of breaking the room that reads it. */
+  shapeOk: function(v, d){
+    if (d === null || d === undefined) return true;
+    if (Array.isArray(d)) return Array.isArray(v);
+    return typeof v === typeof d;
+  },
+  get: function(k, d){ try { var v = localStorage.getItem(k); if (v === null) return d; v = JSON.parse(v); return store.shapeOk(v, d) ? v : d; } catch(e){ return d; } },
   set: function(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
-  sget: function(k, d){ try { var v = sessionStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
+  sget: function(k, d){ try { var v = sessionStorage.getItem(k); if (v === null) return d; v = JSON.parse(v); return store.shapeOk(v, d) ? v : d; } catch(e){ return d; } },
   sset: function(k, v){ try { sessionStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 };
 function $(id){ return document.getElementById(id); }
@@ -2468,6 +2481,7 @@ function lockOffering(word){
   applyOffering(word);
 }
 var savedOffering = store.get("bh_offering", null);
+if (typeof savedOffering !== "string" || !savedOffering) savedOffering = null;
 if (savedOffering && store.sget("bh_left", false)) lockOffering(savedOffering);
 else if (savedOffering) applyOffering(savedOffering);
 $("offerBtn").addEventListener("click", submitOffering);
@@ -5485,7 +5499,11 @@ function pressBuildParams(){
   });
 }
 /* ---------- the wall: saved pressings, kept as parameter sets ---------- */
-function pressSaved(){ return store.get("bh_pressings", []); }
+function pressSaved(){
+  return store.get("bh_pressings", []).filter(function(item){
+    return item && item.spec && PRESS_PARAMS[item.spec.family] && item.spec.params && typeof item.spec.params === "object";
+  });
+}
 function pressTitleOf(spec){ return pressFamLabel(spec.family) + " · seed " + spec.seed; }
 function pressRenderWall(){
   var wall = $("pressWall"); if (!wall) return;
