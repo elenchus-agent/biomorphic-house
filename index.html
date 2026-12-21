@@ -40,7 +40,7 @@
 }
 html[data-theme="dawn"]{
   --bg:#d9cdee; --bg2:#e6def7; --panel:#f0eafc; --panel2:#e9e0fa; --panel3:#e0d2f6;
-  --ink:#221136; --dim:#4d3a6e; --faint:#6f5b96;
+  --ink:#221136; --dim:#4d3a6e; --faint:#5f4a84;
   --line:rgba(74,32,128,.35); --line2:rgba(74,32,128,.18);
   --accent-soft:rgba(140,60,220,.14); --glow:0 0 18px rgba(140,60,220,.18);
   --green:#2e7d32; --green-bright:#558b1f; --green-deep:#cfe3b8;
@@ -1356,6 +1356,11 @@ button.led-rank:hover .rn{color:var(--accent2)}
         <div class="kv"><span class="k">Season drift</span><span class="v" id="climSeason">—</span></div>
         <div class="kv"><span class="k">Garden tint</span><span class="v" id="climTint">—</span></div>
         <div class="kv"><span class="k">Sprites</span><span class="v" id="climSprites">—</span></div>
+        <div class="led-recount-row" style="margin-top:7px">
+          <button class="btn" id="spriteRestBtn" type="button">rest one in the Bin</button>
+          <button class="btn" id="spriteReleaseBtn" type="button">release one</button>
+        </div>
+        <p class="micro" style="margin-top:7px" id="spriteBinLine" aria-live="polite">dragging is one way into the Bin. these buttons are the other: the tiredest sprite rests first, the most recovered leaves first.</p>
         <p class="field-rule" style="margin-top:7px">One computation, read by the chamber's growth engine and the field's alike. <b>Green weight</b> is the lit key's green plus the season-drift offset, clamped between 0.05 and 0.96. <b>Growth rate</b> is the key's base growth times the season growth. <b>Dieback pressure</b> is the key's own. <b>Moonlight</b> is the moon's lit fraction — the Conditions illumination divided by 100. <b>Garden tint</b> is (living tips + standing strands ÷ 25) ÷ 40 + the garden's age in days × 0.02, capped at 1, named by the key whose green weight sits closest to it. Turn the key and both gardens change together; the field's climate panel shows these same numbers.</p>
       </section>
 
@@ -2096,6 +2101,19 @@ button.led-rank:hover .rn{color:var(--accent2)}
             <section class="panel">
         <h2>❧ Kept in This Browser · <b>the stores, as they stand</b></h2>
         <div id="ledgerStoreRows"></div>
+      </section>
+      <section class="panel">
+        <h2>✦ Carry the House · <b>one file, another browser</b></h2>
+        <p class="field-rule">Everything this browser keeps for you — the garden, the pressings, the thread, the offering, the organisms, the desktop layout — lives only here. Clearing this browser's storage, or moving to another device, leaves it behind. Download it as one file, then restore that file in the Ledger of the other browser.</p>
+        <div class="led-recount-row">
+          <button class="btn" id="houseCarryDownload" type="button">download what this browser keeps</button>
+          <label class="btn" for="houseCarryFile" style="text-align:center; cursor:pointer">choose a carry file</label>
+          <input id="houseCarryFile" type="file" accept="application/json,.json" hidden />
+        </div>
+        <div class="led-recount-row" id="houseCarryConfirmRow" style="display:none">
+          <button class="btn" id="houseCarryRestore" type="button">replace this browser's keeping with the file</button>
+        </div>
+        <p class="micro" style="margin-top:7px" id="houseCarryLine" aria-live="polite">restoring replaces what this browser keeps. nothing is sent anywhere; the file stays yours.</p>
       </section>
     </div>
 
@@ -6054,7 +6072,56 @@ window.BH_ledger = {
   }
   function refreshReadout(){
     var el = $("climSprites"); if (el) el.textContent = readoutText();
+    var cn = census();
+    var rest = $("spriteRestBtn"), rel = $("spriteReleaseBtn");
+    /* a button that disables under the keyboard drops focus to the
+       page body; hand focus to its partner instead */
+    var focused = document.activeElement;
+    if (rest) rest.disabled = cn.binned >= sprites.length;
+    if (rel) rel.disabled = cn.binned === 0;
+    if (focused === rest && rest.disabled && rel && !rel.disabled) rel.focus();
+    else if (focused === rel && rel.disabled && rest && !rest.disabled) rest.focus();
   }
+  /* ---------- the Bin without a pointer ----------
+     Dragging is pointer-only, so the Climate panel carries two
+     buttons: rest the tiredest unbinned sprite (dormant first,
+     then lowest energy), release the most recovered binned one.
+     Same slots, same saved state as a drag. */
+  function binLine(msg){ var el = $("spriteBinLine"); if (el) el.textContent = msg; }
+  function restOne(){
+    var pick = null;
+    sprites.forEach(function(s){
+      if (s.binned || s.held) return;
+      if (!pick || (s.dormant && !pick.dormant) ||
+          (s.dormant === pick.dormant && s.energy < pick.energy)) pick = s;
+    });
+    if (!pick){ binLine("every sprite is already resting in the Bin."); return; }
+    var slot = freeBinSlot();
+    if (slot < 0){ binLine("the Bin is full."); return; }
+    pick.binned = true; pick.binSlot = slot; pick.mode = "pause";
+    var habitat = (typeof currentView !== "undefined" && BIN_RECTS[currentView]) ? currentView : "home";
+    var p = binSlotPos(habitat, slot); pick.x = p.x; pick.y = p.y;
+    save(); refreshReadout();
+    binLine("one " + pick.affinity + " sprite is resting in the Bin. " + census().binned + " binned in all.");
+  }
+  function releaseOne(){
+    var pick = null;
+    sprites.forEach(function(s){
+      if (!s.binned || s.held) return;
+      if (!pick || s.energy > pick.energy) pick = s;
+    });
+    if (!pick){ binLine("the Bin is empty. nothing to release."); return; }
+    pick.binned = false; pick.binSlot = -1; pick.mode = "roam";
+    pick.modeT = 3.5 + motionRng() * 5;
+    pick.x = .42 + motionRng() * .16; pick.y = .42 + motionRng() * .16;
+    save(); refreshReadout();
+    binLine("one " + pick.affinity + " sprite left the Bin and is roaming again. " + census().binned + " binned in all.");
+  }
+  (function wireBinButtons(){
+    var rest = $("spriteRestBtn"), rel = $("spriteReleaseBtn");
+    if (rest) rest.addEventListener("click", restOne);
+    if (rel) rel.addEventListener("click", releaseOne);
+  })();
   /* ---------- attractors: living places that already exist ---------- */
   function attractorsFor(habitat){
     var pts = [];
@@ -6537,6 +6604,91 @@ window.BH_ledger = {
   };
 })();
 </script>
+
+<script>
+/* ================= carry the house (ledger export / restore) =================
+   The visitor's keeping is localStorage under bh_* keys. Export gathers
+   the durable keys into one JSON file; restore accepts only that format,
+   only the known durable keys, and only after a second confirming tap.
+   Session keys (bh_session, bh_visit_logged) never travel. */
+(function(){
+  var KEYS = ["bh_first_visit","bh_loom_events","bh_loom_seq","bh_key","bh_theme",
+    "bh_votives","bh_offering","bh_left","bh_field_v1","bh_sprites_v1",
+    "bh_pressings","bh_desktop_layout"];
+  var pending = null;
+  function line(msg){ var el = $("houseCarryLine"); if (el) el.textContent = msg; }
+  $("houseCarryDownload").addEventListener("click", function(){
+    var stores = {}, kept = 0;
+    KEYS.forEach(function(k){
+      var raw = null;
+      try { raw = localStorage.getItem(k); } catch(e){}
+      if (raw === null) return;
+      try { stores[k] = JSON.parse(raw); kept++; } catch(e){}
+    });
+    var payload = { format: "biomorphic-house-carry", version: 1,
+      exportedAt: new Date().toISOString(), stores: stores };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "biomorphic-house-" + new Date().toISOString().slice(0,10) + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    line("downloaded — " + kept + (kept === 1 ? " store" : " stores") + " in the file. keep it somewhere this browser cannot clear.");
+    if (typeof loomLog === "function") loomLog("downloaded the house carry file from the Ledger — " + kept + " stores");
+  });
+  $("houseCarryFile").addEventListener("change", function(ev){
+    pending = null;
+    $("houseCarryConfirmRow").style.display = "none";
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    if (file.size > 5000000){ line("that file is too large to be a carry file. nothing was changed."); return; }
+    file.text().then(function(text){
+      var data = null;
+      try { data = JSON.parse(text); } catch(e){}
+      if (!data || data.format !== "biomorphic-house-carry" || data.version !== 1 ||
+          !data.stores || typeof data.stores !== "object" || Array.isArray(data.stores)){
+        line("that is not a house carry file. nothing was changed."); return;
+      }
+      var clean = {};
+      KEYS.forEach(function(k){
+        if (Object.prototype.hasOwnProperty.call(data.stores, k)) clean[k] = data.stores[k];
+      });
+      var n = Object.keys(clean).length;
+      if (!n){ line("the file holds no stores this house knows. nothing was changed."); return; }
+      pending = clean;
+      $("houseCarryConfirmRow").style.display = "";
+      line("the file holds " + n + (n === 1 ? " store" : " stores") +
+        (data.exportedAt ? ", downloaded " + String(data.exportedAt).slice(0,10) : "") +
+        ". restoring replaces what this browser keeps, then reloads the house.");
+    }, function(){ line("the file could not be read. nothing was changed."); });
+  });
+  $("houseCarryRestore").addEventListener("click", function(){
+    if (!pending) return;
+    var before = {};
+    KEYS.forEach(function(k){
+      try { before[k] = localStorage.getItem(k); } catch(e){ before[k] = null; }
+    });
+    try {
+      KEYS.forEach(function(k){ localStorage.removeItem(k); });
+      Object.keys(pending).forEach(function(k){
+        localStorage.setItem(k, JSON.stringify(pending[k]));
+      });
+    } catch(e){
+      /* A refusal mid-write (quota) must not leave a half-restored house:
+         put back exactly what this browser kept before the attempt. */
+      try {
+        KEYS.forEach(function(k){
+          if (before[k] === null) localStorage.removeItem(k);
+          else localStorage.setItem(k, before[k]);
+        });
+      } catch(e2){}
+      line("this browser refused the restore. what it kept before is back in place, and nothing was reloaded.");
+      return;
+    }
+    location.reload();
+  });
+})();
+</script>
 <script>
 /* ================= landing — the Desktop is the home page =================
    A fresh load lands on the Desktop: showView with countIt=false,
@@ -6551,6 +6703,134 @@ window.BH_ledger = {
    the Chamber (internal view "home"), where the binding keys live,
    and light the chosen key there. */
 showView("desktop", false);
+</script>
+<script>
+/* ================= room focus — landing in the room you opened =================
+   showView hides the room the visitor is leaving, and the control
+   they used usually lives in that room: a room button in the
+   Chamber, a back button, a Desktop icon. Hiding it dropped
+   keyboard focus to the page body, so the next Tab restarted from
+   the top and a screen reader was never told the room had changed.
+   Choosing a room from the Rooms index instead returned focus to
+   the top bar, one Tab away from the Loom rather than inside the
+   room just opened. A room change made from a focused control now
+   lands focus on the new room's heading, named for the room, so
+   the change is announced and Tab continues inside the room. The
+   Desktop has no heading, so its view itself takes the focus.
+   Landing on load, a same-room door, and a change that opens a
+   sheet over the new room (a Concordance plate) are left alone:
+   the first must not steal focus, the second never lost it, and
+   the sheet's own manager owns focus while it is open. */
+(function(){
+  var IDS = { home:"homeView", gallery:"galleryView", ephemera:"ephemeraView",
+    field:"fieldView", annex:"annexView", desktop:"desktopView",
+    observatory:"observatoryView", concordance:"concordanceView",
+    press:"pressView", ledger:"ledgerView" };
+  function land(v){
+    var view = document.getElementById(IDS[v]);
+    if (!view) return false;
+    var h = view.querySelector("h2");
+    var target = h || view;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    var name = (typeof VIEW_NAMES !== "undefined" && VIEW_NAMES[v]) || v;
+    target.setAttribute("aria-label", h ? name + " — " + h.textContent.trim() : name);
+    target.focus({ preventScroll: true });
+    return document.activeElement === target;
+  }
+  window.BH_landRoomFocus = land;
+  var orig = showView;
+  showView = function(v, countIt){
+    var prev = currentView;
+    var from = document.activeElement;
+    var result = orig.apply(this, arguments);
+    if (v !== prev && from && from !== document.body){
+      /* one frame later: the Rooms sheet returns focus to the top
+         bar as it closes, and that return must not win over the
+         room the visitor chose from it */
+      requestAnimationFrame(function(){
+        if (currentView !== v) return;
+        if (document.querySelector(".overlay.open")) return;
+        var view = document.getElementById(IDS[v]);
+        if (!view || view.contains(document.activeElement)) return;
+        var ae = document.activeElement;
+        if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
+        land(v);
+      });
+    }
+    return result;
+  };
+})();
+</script>
+<script>
+/* ================= overlay focus — the three modal sheets =================
+   The Loom, Rooms and plate overlays declare aria-modal, and the
+   Loom and Rooms headers promise "Esc closes", but only Rooms had
+   an Escape handler and none of them moved focus in, kept Tab
+   inside, or gave focus back on close: a keyboard visitor tabbed
+   through the room behind the sheet. One manager watches the open
+   class on all three: opening remembers where focus was and lands
+   it on the sheet's close button, Tab cycles inside the topmost
+   open sheet, Escape closes that sheet only, and closing returns
+   focus to the control that opened it. */
+(function(){
+  var IDS = ["roomsOverlay", "loomOverlay", "plateOverlay"];
+  var stack = []; /* [{el, back}] in opening order; last is topmost */
+  function focusables(el){
+    return Array.prototype.slice.call(el.querySelectorAll(
+      "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+    )).filter(function(n){ return n.getClientRects().length > 0; });
+  }
+  function top(){ return stack.length ? stack[stack.length - 1] : null; }
+  IDS.forEach(function(id){
+    var el = document.getElementById(id);
+    if (!el) return;
+    new MutationObserver(function(){
+      var open = el.classList.contains("open");
+      var i = stack.findIndex(function(e){ return e.el === el; });
+      if (open && i === -1){
+        var back = document.activeElement;
+        stack.push({ el: el, back: back && back !== document.body ? back : null });
+        var close = el.querySelector("button.x") || focusables(el)[0];
+        if (close) close.focus({ preventScroll: true });
+      } else if (!open && i !== -1){
+        var entry = stack.splice(i, 1)[0];
+        var t = top();
+        if (t){
+          var f = focusables(t.el);
+          var target = (entry.back && t.el.contains(entry.back)) ? entry.back : f[0];
+          if (target) target.focus({ preventScroll: true });
+        } else if (entry.back && document.contains(entry.back) && entry.back.getClientRects().length){
+          entry.back.focus({ preventScroll: true });
+        } else if (typeof window.BH_landRoomFocus === "function" && typeof currentView !== "undefined"){
+          /* the opener's room was left while the sheet was open (a
+             Concordance result opens its plate over the Gallery):
+             returning focus to a hidden control drops it to the
+             body, so land in the room that is actually showing */
+          window.BH_landRoomFocus(currentView);
+        }
+      }
+    }).observe(el, { attributes: true, attributeFilter: ["class"] });
+  });
+  document.addEventListener("keydown", function(ev){
+    var t = top();
+    if (!t) return;
+    if (ev.key === "Escape"){
+      ev.preventDefault();
+      /* the Rooms sheet has its own Escape handler; without this,
+         one Escape over a stacked Loom closes both sheets */
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      t.el.classList.remove("open");
+    } else if (ev.key === "Tab"){
+      var f = focusables(t.el);
+      if (!f.length){ ev.preventDefault(); return; }
+      var first = f[0], last = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === first){ ev.preventDefault(); last.focus({ preventScroll: true }); }
+      else if (!ev.shiftKey && document.activeElement === last){ ev.preventDefault(); first.focus({ preventScroll: true }); }
+      else if (!t.el.contains(document.activeElement)){ ev.preventDefault(); first.focus({ preventScroll: true }); }
+    }
+  }, true);
+})();
 </script>
 </body>
 </html>
