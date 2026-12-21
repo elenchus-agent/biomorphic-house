@@ -6832,5 +6832,65 @@ showView("desktop", false);
   }, true);
 })();
 </script>
+<script>
+/* ================= room addresses — deep links and history =================
+   Every room now has an address: #desktop, #chamber, #field and so
+   on. Opening one lands in that room, moving between rooms writes
+   the address, and the browser's back and forward buttons walk the
+   rooms visited. A refresh keeps the room instead of dropping the
+   visitor back on the Desktop. The tab title names the room too.
+   An unknown address is replaced with the room actually showing. */
+(function(){
+  var ROOMS = { desktop:1, home:1, gallery:1, ephemera:1, annex:1,
+    observatory:1, field:1, press:1, concordance:1, ledger:1 };
+  var ALIAS = { chamber:"home" };
+  var fromAddress = false;
+  function roomFromAddress(){
+    var h = (location.hash || "").replace(/^#\/?/, "").toLowerCase();
+    if (ALIAS[h]) h = ALIAS[h];
+    return ROOMS[h] ? h : null;
+  }
+  function addressFor(v){ return "#" + (v === "home" ? "chamber" : v); }
+  function writeAddress(v, replace){
+    try {
+      history[replace ? "replaceState" : "pushState"]({ bhRoom: v }, "", addressFor(v));
+    } catch(e){
+      if (location.hash !== addressFor(v)) location.hash = addressFor(v);
+    }
+  }
+  function nameTitle(v){
+    var name = (typeof VIEW_NAMES !== "undefined" && VIEW_NAMES[v]) || v;
+    document.title = name + " \u00b7 Biomorphic House";
+  }
+  var orig = showView;
+  showView = function(v, countIt){
+    var prev = currentView;
+    var result = orig.apply(this, arguments);
+    if (ROOMS[v]){
+      nameTitle(v);
+      if (!fromAddress && v !== prev) writeAddress(v, false);
+    }
+    return result;
+  };
+  function followAddress(){
+    var v = roomFromAddress();
+    if (!v){ writeAddress(currentView, true); return; }
+    if (v === currentView){ nameTitle(v); return; }
+    fromAddress = true;
+    try { showView(v, false); } finally { fromAddress = false; }
+  }
+  window.addEventListener("hashchange", followAddress);
+  window.addEventListener("popstate", followAddress);
+  var start = roomFromAddress();
+  if (start && start !== currentView){
+    fromAddress = true;
+    try { showView(start, false); } finally { fromAddress = false; }
+    if (location.hash !== addressFor(start)) writeAddress(start, true);
+  } else {
+    nameTitle(currentView);
+    writeAddress(currentView, true);
+  }
+})();
+</script>
 </body>
 </html>
