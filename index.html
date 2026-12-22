@@ -6892,5 +6892,60 @@ showView("desktop", false);
   }
 })();
 </script>
+<script>
+/* ================= keys walk the house =================
+   The number keys open rooms in the order the Rooms index lists
+   them (1 to 9, then 0), and r opens the index itself from any
+   room. The order is read from the index entries, so the badges
+   in the index always name the key that works. Typing in a field,
+   a modifier chord, or any other open sheet keeps the keys. */
+(function(){
+  var KEYS = "1234567890";
+  var entries = Array.prototype.slice.call(
+    document.querySelectorAll(".rooms-entry"), 0, KEYS.length);
+  if (!entries.length) return;
+  entries.forEach(function(b, i){
+    b.setAttribute("aria-keyshortcuts", KEYS[i]);
+    var badge = document.createElement("kbd");
+    badge.textContent = KEYS[i];
+    badge.setAttribute("aria-hidden", "true");
+    badge.style.cssText = "margin-left:auto;font:inherit;font-size:11px;" +
+      "line-height:1;padding:3px 6px;border:1px solid var(--line2);" +
+      "border-radius:5px;color:var(--accent2);background:var(--panel)";
+    var rn = b.querySelector(".rn");
+    if (rn) rn.appendChild(badge);
+  });
+  var sheet = document.getElementById("roomsSheet");
+  if (sheet){
+    var hint = document.createElement("p");
+    hint.className = "poetic";
+    hint.textContent = "keys walk the house: 1 to 0 open the first ten rooms " +
+      "above, in that order; r opens this index from any room.";
+    sheet.appendChild(hint);
+  }
+  document.addEventListener("keydown", function(ev){
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    var t = ev.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" ||
+              t.tagName === "SELECT" || t.isContentEditable)) return;
+    var rooms = document.getElementById("roomsOverlay");
+    var roomsOpen = rooms && rooms.classList.contains("open");
+    var otherOpen = Array.prototype.some.call(
+      document.querySelectorAll(".overlay.open"),
+      function(o){ return o !== rooms; });
+    if (otherOpen) return;
+    if ((ev.key === "r" || ev.key === "R") && !roomsOpen){
+      ev.preventDefault();
+      openRoomsIndex();
+      return;
+    }
+    var i = KEYS.indexOf(ev.key);
+    if (i < 0 || i >= entries.length) return;
+    ev.preventDefault();
+    if (roomsOpen) closeRoomsIndex();
+    showView(entries[i].getAttribute("data-room"), true);
+  });
+})();
+</script>
 </body>
 </html>
