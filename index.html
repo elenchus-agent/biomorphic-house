@@ -6895,14 +6895,16 @@ showView("desktop", false);
 <script>
 /* ================= keys walk the house =================
    The number keys open rooms in the order the Rooms index lists
-   them (1 to 9, then 0), and r opens the index itself from any
+   them (1 to 9, then 0), [ and ] step through every room in
+   that order, and r opens the index itself from any
    room. The order is read from the index entries, so the badges
    in the index always name the key that works. Typing in a field,
    a modifier chord, or any other open sheet keeps the keys. */
 (function(){
   var KEYS = "1234567890";
-  var entries = Array.prototype.slice.call(
-    document.querySelectorAll(".rooms-entry"), 0, KEYS.length);
+  var allEntries = Array.prototype.slice.call(
+    document.querySelectorAll(".rooms-entry"));
+  var entries = allEntries.slice(0, KEYS.length);
   if (!entries.length) return;
   entries.forEach(function(b, i){
     b.setAttribute("aria-keyshortcuts", KEYS[i]);
@@ -6919,8 +6921,9 @@ showView("desktop", false);
   if (sheet){
     var hint = document.createElement("p");
     hint.className = "poetic";
-    hint.textContent = "keys walk the house: 1 to 0 open the first ten rooms " +
-      "above, in that order; r opens this index from any room.";
+    hint.textContent = "keys walk the house: 1 to 0 open rooms in the order " +
+      "above; [ and ] step to the room before or after this one, wrapping " +
+      "at the ends; r opens this index from any room.";
     sheet.appendChild(hint);
   }
   document.addEventListener("keydown", function(ev){
@@ -6937,6 +6940,19 @@ showView("desktop", false);
     if ((ev.key === "r" || ev.key === "R") && !roomsOpen){
       ev.preventDefault();
       openRoomsIndex();
+      return;
+    }
+    if (ev.key === "[" || ev.key === "]"){
+      ev.preventDefault();
+      var at = -1;
+      allEntries.forEach(function(b, j){
+        if (b.getAttribute("data-room") === currentView) at = j;
+      });
+      var step = ev.key === "]" ? 1 : -1;
+      var next = at < 0 ? (step > 0 ? 0 : allEntries.length - 1)
+        : (at + step + allEntries.length) % allEntries.length;
+      if (roomsOpen) closeRoomsIndex();
+      showView(allEntries[next].getAttribute("data-room"), true);
       return;
     }
     var i = KEYS.indexOf(ev.key);
