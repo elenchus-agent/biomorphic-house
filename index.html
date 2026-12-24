@@ -6722,10 +6722,16 @@ showView("desktop", false);
    the first must not steal focus, the second never lost it, and
    the sheet's own manager owns focus while it is open. */
 (function(){
-  var IDS = { home:"homeView", gallery:"galleryView", ephemera:"ephemeraView",
-    field:"fieldView", annex:"annexView", desktop:"desktopView",
-    observatory:"observatoryView", concordance:"concordanceView",
-    press:"pressView", ledger:"ledgerView" };
+  /* read the room set from the Rooms index, as the keys script
+     does: a copy carrying more rooms than the public ten gets
+     focus landing in those rooms too, with no second list to
+     fall behind the index */
+  var IDS = {};
+  Array.prototype.forEach.call(
+    document.querySelectorAll(".rooms-entry"), function(b){
+      var room = b.getAttribute("data-room");
+      if (room) IDS[room] = room + "View";
+    });
   function land(v){
     var view = document.getElementById(IDS[v]);
     if (!view) return false;
@@ -6841,8 +6847,15 @@ showView("desktop", false);
    visitor back on the Desktop. The tab title names the room too.
    An unknown address is replaced with the room actually showing. */
 (function(){
-  var ROOMS = { desktop:1, home:1, gallery:1, ephemera:1, annex:1,
-    observatory:1, field:1, press:1, concordance:1, ledger:1 };
+  /* the room set comes from the Rooms index, as in the keys
+     script: every room the index lists gets an address, in
+     whichever copy of the house this script runs */
+  var ROOMS = {};
+  Array.prototype.forEach.call(
+    document.querySelectorAll(".rooms-entry"), function(b){
+      var room = b.getAttribute("data-room");
+      if (room) ROOMS[room] = 1;
+    });
   var ALIAS = { chamber:"home" };
   var fromAddress = false;
   function roomFromAddress(){
