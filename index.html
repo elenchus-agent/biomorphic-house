@@ -1274,6 +1274,10 @@ button.led-rank:hover .rn{color:var(--accent2)}
 @media (prefers-reduced-motion: reduce){
   .ticker-inner,.pulse-orb,.panel-glow,.candle,.annex-turning,.pass-turning,
   #bindingSvg .core-spin,#bindingSvg .core-breath{animation:none}
+  /* the ticker text starts one strip-width to the right and scrolls
+     in; stopped, it would sit outside the strip, so wrap it inside */
+  .ticker{white-space:normal; padding:5px 14px; text-align:center}
+  .ticker-inner{padding-left:0}
 }
 </style>
 </head>
