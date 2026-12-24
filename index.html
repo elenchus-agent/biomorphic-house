@@ -700,20 +700,16 @@ a{color:var(--accent2)}
      the window buttons keep a usable strip instead of collapsing
      to a sliver that scrolls sideways. */
   #deskTaskKey{display:none}
-  /* Phone fallback: the status row cannot fit clock + key + theme +
-     reset without clipping, so the reset leaves the taskbar flow
-     and sits as a small text button at the surface's bottom-right
-     corner, just above the taskbar (its containing block is the
-     taskbar, whose bottom edge is the surface's bottom edge, and
-     the taskbar's z-index keeps it reachable above windows). */
-  .desk-reset-btn{
-    position:absolute; right:10px; bottom:54px; z-index:6001;
-    padding:5px 11px; font-size:10.5px;
-    background:color-mix(in srgb, var(--panel) 92%, transparent);
-    backdrop-filter:blur(8px); box-shadow:0 6px 18px -8px rgba(0,0,0,.55);
-  }
-  .desk-reset-btn .reset-full{display:inline}
-  .desk-reset-btn .reset-short{display:none}
+  /* Phone taskbar: the full reset label used to float above the
+     taskbar at the surface's bottom-right, where it covered window
+     content and the lower edge of the Bin. The short label stays in
+     the taskbar instead. The taskbar theme button leaves with it:
+     the top bar already carries the same Night/Dawn control. */
+  #deskThemeBtn{display:none}
+  .desk-task-status .sep{display:none}
+  .desk-reset-btn{padding:4px 9px; font-size:10.5px}
+  .desk-reset-btn .reset-full{display:none}
+  .desk-reset-btn .reset-short{display:inline}
   .dtask{max-width:130px}
 }
 
@@ -1823,7 +1819,7 @@ button.led-rank:hover .rn{color:var(--accent2)}
             <span class="sep" aria-hidden="true"></span>
             <button class="chip" id="deskThemeBtn" type="button">☾&ensp;Night</button>
             <span class="sep reset-sep" aria-hidden="true"></span>
-            <button class="desk-reset-btn" id="deskResetBtn" type="button" title="Clears every window and forgets the kept layout"><span class="reset-full">reset the desktop layout</span><span class="reset-short">reset</span></button>
+            <button class="desk-reset-btn" id="deskResetBtn" type="button" aria-label="Reset the desktop layout" title="Clears every window and forgets the kept layout"><span class="reset-full">reset the desktop layout</span><span class="reset-short">reset</span></button>
           </div>
         </div>
       </div>
