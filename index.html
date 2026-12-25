@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark light" />
+<meta name="theme-color" content="#06030c" />
 <link rel="icon" type="image/png" href="favicon.png" />
 <title>Biomorphic House</title>
 <meta name="description" content="Grown, not built. A garden that keeps what you plant.">
@@ -2295,6 +2296,8 @@ function addVotive(){
 /* ================= theme ================= */
 function applyTheme(t){
   document.documentElement.setAttribute("data-theme", t);
+  var tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute("content", t === "dawn" ? "#d9cdee" : "#06030c");
   $("themeToggle").innerHTML = t === "night" ? "☾&ensp;Night" : "☀&ensp;Dawn";
   store.set("bh_theme", t);
 }
@@ -2535,6 +2538,7 @@ $("knockBtn").addEventListener("click", function(){
 
 /* ================= views / doors ================= */
 var galleryBuilt = false;
+var galleryBuiltDay = "";
 var ephemeraBuilt = false;
 var fieldBuilt = false;
 var currentView = "desktop";
@@ -2553,7 +2557,7 @@ function showView(v, countIt){
   $("ledgerView").style.display = v === "ledger" ? "block" : "none";
   syncNav(v);
   if ($("sigRoom")) $("sigRoom").textContent = home ? "chamber shell" : v === "ephemera" ? "ephemera · daily almanac" : v === "field" ? "field · persistent garden" : v === "annex" ? "annex · book of days" : v === "desktop" ? "desktop · windowed workspace" : v === "observatory" ? "observatory · astronomy room" : v === "concordance" ? "concordance · one search" : v === "press" ? "press · working press" : v === "ledger" ? "ledger · two accounts" : "gallery · four salons";
-  if (v === "gallery" && !galleryBuilt){ buildGallery(); galleryBuilt = true; }
+  if (v === "gallery" && (!galleryBuilt || galleryBuiltDay !== dayStamp(new Date()))){ buildGallery(); galleryBuilt = true; }
   if (v === "ephemera"){ if (!ephemeraBuilt){ buildEphemera(); ephemeraBuilt = true; } else refreshEphemera(); }
   if (v === "field"){ if (!fieldBuilt){ buildField(); fieldBuilt = true; } else if (typeof refreshFieldCensus === "function") refreshFieldCensus(); }
   if (v === "annex"){ if (!annexBuilt){ buildAnnex(); annexBuilt = true; } else if (typeof renderAnnexPage === "function") renderAnnexPage(annexIdx, false); }
@@ -3271,6 +3275,7 @@ function drawBranchPlate(ctx, W, H, rnd, P, opts){
   }
 }
 function buildGallery(){
+  galleryBuiltDay = dayStamp(new Date());
   var wrap = $("salons"); wrap.innerHTML = "";
   var today = todayPlateIndex();
   var todayPlate = PLATES[today];
@@ -6974,6 +6979,41 @@ showView("desktop", false);
     if (roomsOpen) closeRoomsIndex();
     showView(entries[i].getAttribute("data-room"), true);
   });
+})();
+</script>
+<script>
+/* Midnight, while the house stands open: the Gallery's hanging
+   and the Ledger's day count are read from the date, so a page
+   left open past midnight re-reads them, the way Ephemera,
+   Annex and Observatory already re-read their day. Rooms not
+   standing open need nothing here: entering the Gallery on a
+   new day rebuilds it, and entering the Ledger recounts. */
+(function(){
+  var seenDay = dayStamp(new Date());
+  setInterval(function(){
+    var today = dayStamp(new Date());
+    if (today === seenDay) return;
+    seenDay = today;
+    if (currentView === "gallery" && galleryBuilt){
+      var ae = document.activeElement;
+      var focusPlate = (ae && ae.classList && ae.classList.contains("plate"))
+        ? ae.getAttribute("data-plate") : null;
+      buildGallery();
+      if (focusPlate !== null){
+        var nb = document.querySelector('#salons .plate[data-plate="' + focusPlate + '"]');
+        if (nb) nb.focus();
+      }
+    }
+    if (currentView === "ledger" && typeof ledgerBuilt !== "undefined" && ledgerBuilt) renderLedger();
+    var ov = document.getElementById("plateOverlay");
+    if (ov && ov.classList.contains("open") && ov.getAttribute("data-plate")){
+      var pi = +ov.getAttribute("data-plate");
+      document.getElementById("plateOverSalon").textContent =
+        SALONS[PLATES[pi].salon].name + " · plate № " + (pi + 1) +
+        " of " + PLATES.length +
+        (pi === todayPlateIndex() ? " · today's hanging" : "");
+    }
+  }, 30000);
 })();
 </script>
 </body>
